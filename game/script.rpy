@@ -653,6 +653,7 @@ init python:
         return "low"
 
     def empathic_display(E, I):
+        
     #Ed(t) = (I(t)/K) * 1 / (1 + exp(-eta_Ed * (E(t) - theta_Ed)))
         try:
             K = int(K_intention)
