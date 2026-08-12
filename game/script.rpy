@@ -1,8 +1,5 @@
 ﻿image bg room = "room.png"
 
-# Funder/institution logos shown on the disclaimer screen.
-# Put the three logo files in game/images/ named exactly: logo_uum.png, logo_kpt.png, logo_ums.png
-# (PNG with transparent background works best). ysize sets a common height; spacing is the gap between them.
 image logos_row = HBox(
     Transform("logo_uum.png", fit="contain", ysize=160),
     Transform("logo_kpt.png", fit="contain", ysize=160),
