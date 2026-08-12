@@ -224,15 +224,17 @@ init python:
 
     def log_interaction(session_filename, session_id, question, answer,
                         score=None, stress_level=None,
-                        Ea=None, Ec=None, Ad=None, Be=None, D=None, Ep=None,
-                        empathy_mode=None):
+                        Ea=None, Ec=None, Be=None, D=None, Ep=None,
+                        empathy_mode=None,
+                        I=None, Ed=None, H=None, Ed_adaptive=None, Bg=None):
 
         log_path = os.path.join(DROPBOX_LOG_DIR, session_filename)
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         row = [
             timestamp, session_id, question, answer, score, stress_level,
-            Ea, Ec, Ad, Be, D, Ep, empathy_mode
+            Ea, Ec, Be, D, Ep, empathy_mode,
+            I, Ed, H, Ed_adaptive, Bg
         ]
 
         try:
@@ -242,22 +244,25 @@ init python:
                 if write_header:
                     writer.writerow([
                         "timestamp","session_id","question","answer","score",
-                        "stress_level","Ea","Ec","Ad","Be","D","Ep","empathy_mode"
+                        "stress_level","Ea","Ec","Be","D","Ep","empathy_mode",
+                        "I","Ed","H","Ed_adaptive","Bg"
                     ])
                 writer.writerow(row)
         except Exception:
-            pass  
+            pass
         try:
             hana_sync_interaction(
                 session_id, session_filename, timestamp, question, answer,
-                score, stress_level, Ea, Ec, Ad, Be, D, Ep, empathy_mode,
+                score, stress_level, Ea, Ec, Be, D, Ep, empathy_mode,
+                extra={"I": I, "Ed": Ed, "H": H,
+                       "Ed_adaptive": Ed_adaptive, "Bg": Bg},
             )
         except Exception:
             pass
 
     def log_interaction_enhanced(session_filename, session_id, question, answer,
                         score=None, stress_level=None,
-                        Ea=None, Ec=None, Ad=None, Be=None, D=None, Ep=None,
+                        Ea=None, Ec=None, Be=None, D=None, Ep=None,
                         empathy_mode=None, Ea_history=None, user_struggles=None, 
                         struggle_intensity=None, mode_shift_count=None, current_mode=None):
         
@@ -269,7 +274,7 @@ init python:
         
         row = [
             timestamp, session_id, question, answer, score, stress_level,
-            Ea, Ec, Ad, Be, D, Ep, empathy_mode,
+            Ea, Ec, Be, D, Ep, empathy_mode,
             ea_hist_str, user_struggles, struggle_intensity, mode_shift_count, current_mode
         ]
         
@@ -280,7 +285,7 @@ init python:
                 if write_header:
                     writer.writerow([
                         "timestamp","session_id","question","answer","score",
-                        "stress_level","Ea","Ec","Ad","Be","D","Ep","empathy_mode",
+                        "stress_level","Ea","Ec","Be","D","Ep","empathy_mode",
                         "Ea_history","user_struggles","struggle_intensity","mode_shift_count","current_mode"
                     ])
                 writer.writerow(row)
@@ -290,7 +295,7 @@ init python:
         try:
             hana_sync_interaction(
                 session_id, session_filename, timestamp, question, answer,
-                score, stress_level, Ea, Ec, Ad, Be, D, Ep, empathy_mode,
+                score, stress_level, Ea, Ec, Be, D, Ep, empathy_mode,
                 extra={
                     "Ea_history": ea_hist_str,
                     "user_struggles": user_struggles,
@@ -520,23 +525,23 @@ init python:
 
 
     # --- Parameters for Affective Empathy Unit ---
-    alpha_Ea = 0.7
-    gamma_Ea = 0.15
-    delta_Ea = 0.1
-    Ea0 = 0.2
+    alpha_Ea = 0.5
+    gamma_Ea = 0.1
+    delta_Ea = 0.05
+    Ea0 = 1
 
     # --- Parameters for Cognitive Empathy Unit ---
     alpha_Ec = 0.5
     gamma_Ec = 0.1
-    delta_Ec = 0.1
-    Ec0 = 0.2
-    tau = 3
+    delta_Ec = 0.05
+    Ec0 = 1
+    tau = 2
 
     # --- Parameters for Belief Unit ---
     alpha_Be = 0.4
     gamma_Be = 0.1
     beta_Be = 0.2
-    delta_Be = 0.1
+    delta_Be = 0.05
     Be0 = 0.1
 
     # --- Parameters for Desire Mechanism ---
@@ -545,24 +550,28 @@ init python:
 
     # --- Thresholds for Empathy Mode Selection ---
     theta_ec = 0.85
-    theta_ad = 0.25
 
     # --- Parameters for Compassionate Empathy Unit ---
-    alpha_Ep = 0.5
-    delta_Ep = 0.05
-
-    # --- Parameters for Adaptive Empathy Unit ---
-    alpha_Ad = 0.6
-    gamma_Ad = 0.1
-    delta_Ad = 0.05
-    Ad0 = 0.2
+    alpha_Ep = 0.2
+    delta_Ep = 0.01
 
     # --- Integration and Intention ---
-    w_ea = 0.4
+    w_ea = 0.3
     w_ec = 0.3
-    w_ep = 0.3
+    w_ep = 0.4
     theta_c = 0.3
     theta_p = 0.7
+
+    # --- Parameters for Empathic Display Unit ---
+    eta_Ed = 12.0      
+    theta_Ed = 0.35   
+
+    # --- Parameters for Habituation Unit ---
+    alpha_h = 0.35     
+    lambda_h = 0.1    
+    delta_h = 0.2      
+    H_max = 5.0       
+    dt_h = 1.0        
 
     # --- Update functions ---
     def clamp01(x):
@@ -571,11 +580,12 @@ init python:
     def clamp_range(x, lo, hi):
         return max(lo, min(hi, x))
 
+    def theta_step(x):
+        return 1.0 if x >= 0.0 else 0.0
+
     def update_affective(Ea, S, stress_level):
-        if stress_level in ["Moderate", "Severe", "Extremely severe"]:
-            dEa = alpha_Ea*S - gamma_Ea*Ea + delta_Ea*(Ea0 - Ea)
-        else:
-            dEa = -gamma_Ea*Ea + delta_Ea*(Ea0 - Ea)
+    #dEa/dt=alpha_Ea*S(t)-gamma_Ea*Ea(t)+delta_Ea*(Ea0-Ea(t))
+        dEa = alpha_Ea * S - gamma_Ea * Ea + delta_Ea * (Ea0 - Ea)
         return clamp01(Ea + dEa)
 
     def update_cognitive(Ec, Ea_history):
@@ -583,45 +593,49 @@ init python:
             Ea_prime = 0.0
         else:
             recent = Ea_history[-tau:]
-            Ea_prime = sum(recent)/len(recent)
-        dEc = alpha_Ec*Ea_prime - gamma_Ec*Ec + delta_Ec*(Ec0 - Ec)
+            Ea_prime = sum(recent) / float(len(recent))
+        dEc = alpha_Ec * Ea_prime - gamma_Ec * Ec + delta_Ec * (Ec0 - Ec)
         return clamp01(Ec + dEc)
 
     def update_belief(Be, S, Ec):
-        dBe = alpha_Be*S - gamma_Be*Be + beta_Be*Ec + delta_Be*(Be0 - Be)
+    #dBe/dt=alpha_Be*S(t)- amma_Be*Be(t)+beta_Be*Ec(t)+delta_Be*(Be0 - Be(t))
+        dBe = alpha_Be * S - gamma_Be * Be + beta_Be * Ec + delta_Be * (Be0 - Be)
         return clamp01(Be + dBe)
 
     def desire(Be):
-        return 1.0 if Be >= theta_be else 0.0
+    #D(t)=theta_step(Be(t)-theta_be)
+        return theta_step(Be - theta_be)
 
-    def update_compassionate(Ea, Ec, D):
-        combined = alpha_Ep*Ea + (1-alpha_Ep)*Ec
-        decay = math.exp(-delta_Ep)
-        return clamp01(combined * D * decay)
+    def action_potential(Ea, Ec, D, t=1.0, alpha_ep=None, delta_ep=None):
+    #Ep(t)=(alpha_ep*Ea(t)+(1-alpha_ep)* c(t))*D(t)*exp(-delta_ep*t)
+        if alpha_ep is None:
+            alpha_ep = alpha_Ep
+        if delta_ep is None:
+            delta_ep = delta_Ep
+        return (alpha_ep * Ea + (1.0 - alpha_ep) * Ec) * D * math.exp(-delta_ep * t)
 
-    def update_adaptive(Ad, Ea_history):
-        if len(Ea_history) >= 2:
-            slope = Ea_history[-1] - Ea_history[-2]
-        else:
-            slope = 0.0
-        slope_pos = max(slope, 0.0)
-        dAd = alpha_Ad * slope_pos - gamma_Ad * Ad + delta_Ad * (Ad0 - Ad)
-        return clamp01(Ad + dAd)
-
-    def action_potential(Ea, Ec, D, t=1.0, alpha_ep=0.5, delta_ep=0.05):
-        return (alpha_ep*Ea + (1-alpha_ep)*Ec) * D * math.exp(-delta_ep * t)
+    def update_compassionate(Ea, Ec, D, t=1.0):
+        return clamp01(action_potential(Ea, Ec, D, t=t))
 
     def integrate(Ea, Ec, Ep):
-        ep_term = Ep if Ep is not None else 0.0
-        return clamp01(w_ea*Ea + w_ec*Ec + w_ep*ep_term)
+    #E(t) = w_ea * Ea(t) + w_ec * Ec(t) + w_ep * Ep(t)
+        return clamp01(w_ea * Ea + w_ec * Ec + w_ep * Ep)
+
+    K_intention = 5
+    theta_intention = [0.0, 0.2, 0.4, 0.6, 0.8]  # θ1..θ5
 
     def intention_score(E):
-        if E >= theta_p:
-            return 1.0
-        elif E >= theta_c:
-            return 0.5
-        else:
-            return 0.0
+    #I(t) = sum_{i=1}^{K} Theta(E(t) - theta_i)
+        try:
+            e = float(E)
+        except Exception:
+            e = 0.0
+        I_raw = sum(1 for th in theta_intention if e >= th)
+        return min(K_intention, max(1, I_raw))
+
+    def intention_level_name(E):
+        raw = intention_score(E)
+        return "Level %d" % raw
 
     def compassionate_category(Be, theta_be=0.5, theta_be_high=0.8):
         if Be >= theta_be_high:
@@ -630,47 +644,110 @@ init python:
             return "low"
         return None
 
-    def select_empathy_mode(Ea, Ec, Ad, Be, allow_compassionate=True, situation_type=None, duration=None, 
-                           adaptive_score=0, cognitive_score=0, compassionate_score=0):
-
-        if compassionate_score >= 10 and situation_type == "event" and Ea >= 0.5:
-            if allow_compassionate:
-                comp = compassionate_category(Be)
-                if comp == "high":
-                    return "compassionate_high"
-                if comp == "low":
-                    return "compassionate_low"
-        
- 
-        if adaptive_score >= 10 and situation_type == "ongoing" and duration == "long":
-            if Ad >= 0.2:
-                return "adaptive"
-        
-
-        if cognitive_score >= 10 and situation_type == "unclear":
-            if Ec >= 0.5:
-                return "cognitive"
-        
-        # Default priority logic
-        if allow_compassionate:
-            comp = compassionate_category(Be)
-            if comp == "high" and Ea >= 0.55:
-                return "compassionate_high"
-            if comp == "low" and Ea >= 0.30:
-                return "compassionate_low"
-        if Ec >= 0.6:
-            return "cognitive"
-        if Ad >= 0.25:
-            return "adaptive"
-        return "affective"
-
     def intention_from_E(E):
-        intent = intention_score(E)
-        if intent >= 0.7:
+        level = intention_score(E)
+        if level >= 4:
             return "high"
-        if intent >= 0.3:
+        if level == 3:
             return "moderate"
         return "low"
+
+    def empathic_display(E, I):
+    #Ed(t) = (I(t)/K) * 1 / (1 + exp(-eta_Ed * (E(t) - theta_Ed)))
+        try:
+            K = int(K_intention)
+        except Exception:
+            K = 1
+
+        try:
+            i_val = float(I)
+        except Exception:
+            i_val = 0.0
+
+        try:
+            e_val = float(E)
+        except Exception:
+            e_val = 0.0
+
+        activation = 1.0 / (1.0 + math.exp(-eta_Ed * (e_val - theta_Ed)))
+        I_norm = i_val / float(K)
+        return clamp01(I_norm * activation)
+
+    def update_habituation(H, Ed):
+        return max(0.0, min(H_max, math.exp(-lambda_h * dt_h) * (H + Ed)))
+
+    def adaptive_display(Ed, H):      
+        value = Ed * (1.0 - delta_h * H)
+        return clamp01(value)
+
+    bg_hysteresis = 0.05
+    BG_TIER_RANK = {
+        "passive_monitoring": 0,
+        "mild_support": 1,
+        "supportive_response": 2,
+        "strong_support": 3,
+        "immediate_intervention": 4,
+    }
+
+    def behaviour_generation(Ed_adaptive_value, prev_Bg=None):
+    #B_g(t) = B_i if phi_{i-1} <= Ed_adaptive(t) < phi_i, with i=1..K
+        phi = [0.1, 0.3, 0.5, 0.7]
+        tiers = ["passive_monitoring", "mild_support", "supportive_response", "strong_support", "immediate_intervention"]
+
+        try:
+            val = float(Ed_adaptive_value)
+        except Exception:
+            val = 0.0
+
+        raw = sum(1 for th in phi if val >= th)
+        raw = min(raw, len(tiers) - 1)
+        return tiers[raw]
+
+    def behaviour_dialogue(Bg):
+        if Bg == "passive_monitoring":
+            return renpy.random.choice(HANA_MINIMAL_ACKS)
+        elif Bg == "mild_support":
+            return renpy.random.choice(HANA_MILD_FOLLOWUPS)
+        elif Bg == "strong_support":
+            return renpy.random.choice(HANA_STRONG_FOLLOWUPS)
+        elif Bg == "immediate_intervention":
+            return renpy.random.choice(HANA_INTERVENTION_FOLLOWUPS)
+        return renpy.random.choice(HANA_MINIMAL_ACKS)
+
+    def empathy_display_step(E, H, prev_Bg=None):
+        I_val = intention_score(E)
+        Ed_val = empathic_display(E, I_val)
+        H_new = update_habituation(H, Ed_val)
+        Ed_a = adaptive_display(Ed_val, H_new)
+        Bg = behaviour_generation(Ed_a, prev_Bg)
+        dialogue = behaviour_dialogue(Bg)
+        return I_val, Ed_val, H_new, Ed_a, Bg, dialogue
+
+    HANA_MINIMAL_ACKS = [
+        "I see.",
+        "Okay, thank you.",
+        "I understand.",
+        "Alright.",
+        "Thank you for telling me.",
+    ]
+
+    HANA_INTERVENTION_FOLLOWUPS = [
+        "We can slow right down here. I am not going anywhere.",
+        "Let's stay with this for a moment together.",
+        "You do not have to hold all of this on your own.",
+    ]
+
+    HANA_MILD_FOLLOWUPS = [
+        "Thanks for sharing that with me. I'm here.",
+        "I hear you — we can take this slowly.",
+        "That sounds difficult. Thank you for telling me."
+    ]
+
+    HANA_STRONG_FOLLOWUPS = [
+        "I can stay here and listen a little longer if that helps.",
+        "We can try a short grounding exercise together if you'd like.",
+        "If this feels like too much, we can go more slowly together."
+    ]
 
     #method call facial expression tak hardcoded every line 
     def get_expression_for_mode(empathy_mode, intention_level, stress_level):
@@ -884,14 +961,13 @@ init python:
         return "hana_quick_change"
 
     def adapt_weights_from_feedback(calm_rating, s_in):
-        global alpha_Ea, alpha_Ec, alpha_Ad, alpha_Be, alpha_Ep
+        global alpha_Ea, alpha_Ec, alpha_Be, alpha_Ep
         global w_ea, w_ec, w_ep, theta_be, theta_be_high
 
         if calm_rating <= 2:
             # User still stress
             alpha_Ea = clamp_range(alpha_Ea + 0.02, 0.20, 1.20)
             alpha_Ec = clamp_range(alpha_Ec + 0.015, 0.20, 1.20)
-            alpha_Ad = clamp_range(alpha_Ad + 0.015, 0.20, 1.20)
             alpha_Be = clamp_range(alpha_Be + 0.01, 0.10, 1.00)
             alpha_Ep = clamp_range(alpha_Ep + 0.01, 0.05, 0.60)
 
@@ -902,7 +978,6 @@ init python:
             # User calmer
             alpha_Ea = clamp_range(alpha_Ea - 0.01, 0.20, 1.20)
             alpha_Ec = clamp_range(alpha_Ec - 0.008, 0.20, 1.20)
-            alpha_Ad = clamp_range(alpha_Ad - 0.008, 0.20, 1.20)
             alpha_Be = clamp_range(alpha_Be - 0.005, 0.10, 1.00)
             alpha_Ep = clamp_range(alpha_Ep - 0.005, 0.05, 0.60)
 
@@ -910,30 +985,33 @@ init python:
             theta_be_high = clamp_range(theta_be_high + 0.005, 0.50, 0.95)
 
     EMPATHY_PARAM_DEFAULTS = {
-        "alpha_Ea": 0.7,
-        "gamma_Ea": 0.15,
-        "delta_Ea": 0.1,
-        "Ea0": 0.2,
+        "alpha_Ea": 0.5,
+        "gamma_Ea": 0.1,
+        "delta_Ea": 0.05,
+        "Ea0": 1,
         "alpha_Ec": 0.5,
         "gamma_Ec": 0.1,
-        "delta_Ec": 0.1,
-        "Ec0": 0.2,
+        "delta_Ec": 0.05,
+        "Ec0": 1,
         "alpha_Be": 0.4,
         "gamma_Be": 0.1,
         "beta_Be": 0.2,
-        "delta_Be": 0.1,
+        "delta_Be": 0.05,
         "Be0": 0.1,
         "theta_be": 0.5,
         "theta_be_high": 0.8,
-        "alpha_Ep": 0.5,
-        "delta_Ep": 0.05,
-        "alpha_Ad": 0.6,
-        "gamma_Ad": 0.1,
-        "delta_Ad": 0.05,
-        "Ad0": 0.2,
-        "w_ea": 0.4,
+        "alpha_Ep": 0.2,
+        "delta_Ep": 0.01,
+        "w_ea": 0.3,
         "w_ec": 0.3,
-        "w_ep": 0.3,
+        "w_ep": 0.4,
+        "eta_Ed": 12.0,
+        "theta_Ed": 0.35,
+        "alpha_h": 0.35,
+        "lambda_h": 0.1,
+        "delta_h": 0.2,
+        "bg_hysteresis": 0.05,
+        "h_demote_floor": 0.5,
     }
 
     def show_hana_with_fade(expression, at_position="hana_center"):
@@ -944,18 +1022,6 @@ init python:
         g = globals()
         for key, value in EMPATHY_PARAM_DEFAULTS.items():
             g[key] = value
-
-    def select_empathy_mode_for_session(Ea, Ec, Ad, Be, allow_compassionate=True):
-        st = renpy.store
-        return select_empathy_mode(
-            Ea, Ec, Ad, Be,
-            allow_compassionate=allow_compassionate,
-            situation_type=st.situation_type,
-            duration=st.duration,
-            adaptive_score=st.adaptive_score,
-            cognitive_score=st.cognitive_score,
-            compassionate_score=st.compassionate_score,
-        )
 
     def pick_random_scene_pos():
         return renpy.random.choice([hana_left, hana_mid, hana_right])
@@ -996,6 +1062,7 @@ init 999 python:
 
 default support_need_announced = False
 default compassion_cooldown_steps = 0
+default compassion_active_turns = 0
 default last_calm_rating = None
 default calm_rated_this_session = False
 default last_technique = None
@@ -1023,7 +1090,13 @@ default S = 0.0
 default stress_level = "Normal"
 default stress_level_desc = "Normal"
 default Ea_history = []
-default Ad = 0.2
+
+# --- Empathic display chain (Ed -> H -> Ed_adaptive -> Bg) ---
+default Ed = 0.0              # empathic display, gated by intention I
+default H = 0.0               # habituation accumulator (per session)
+default Ed_adaptive = 0.0     # habituation-regulated display
+default Bg = "passive_monitoring"   # behaviour generation tier
+default habituation_suppressions = 0  # how many times habituation muted a line
 default last_empathy_mode = "unknown"
 default day_impact = ""
 default routine_stress = ""
@@ -1054,15 +1127,15 @@ default duration = None
 default initial_empathy_hint = None
 
 # --- Adaptive, Cognitive, Compassionate Screening (Binary + Hierarchical) ---
-default adaptive_score = 0
+default affective_score = 0
 default cognitive_score = 0
 default compassionate_score = 0
 default compassionate_level = "Low"  # Low or High (determined during screening)
 
 # --- Mode Progression Tracking ---
-default initial_empathy_profile = "Adaptive"  # Where user starts based on screening
-default current_empathy_mode = "Adaptive"  # What mode HANA is currently using (can change)
-default empathy_progression = ["Adaptive", "Cognitive", "Compassionate"]  # The progression path
+default initial_empathy_profile = "affective"  # Where user starts based on screening
+default current_empathy_mode = "affective"  # What mode HANA is currently using (can change)
+default empathy_progression = ["affective", "Cognitive", "Compassionate"]  # The progression path
 default current_progression_index = 0  # Position in progression (0=Adaptive, 1=Cognitive, 2=Compassionate)
 default mode_shift_count = 0  # Track how many times mode has shifted
 default user_struggles = False  
@@ -1145,12 +1218,19 @@ label start:
     show black:
         alpha 0.6
     with fade
-#ni critical part if error sume tak jalan
+    #ni critical part if error sume tak jalan
     # nak clear slot yang session tak settle abis
     $ cleanup_unfinished_profile_slots()
     $ session_id = generate_session_id()
     $ session_filename = make_session_filename()
     $ reset_empathy_parameters()
+
+    $ Ed = 0.0
+    $ H = 0.0
+    $ Ed_adaptive = 0.0
+    $ Bg = "passive_monitoring"
+    $ I = 0.0
+    $ habituation_suppressions = 0
     $ checkin_s_in_history = []
     $ adaptive_score = 0
     $ cognitive_score = 0
@@ -1268,7 +1348,7 @@ label start:
         $ user_profile = save_user_profile(user_name, {"music_enabled": music_pref})
         $ log_interaction(session_filename, session_id,
                           "Music preference", "music_on" if music_pref else "music_off",
-                          None, None, Ea, Ec, Ad, Be, None, None, "preference")
+                          None, None, Ea, Ec, Be, None, None, "preference")
 
     hide black
     with Dissolve(0.5)
@@ -1308,7 +1388,7 @@ label start:
 
     show hana listening at hana_center_listen
     # function nak refer ans q1 tadi ikut flow
-    $ bridge_line = hana_bridge(level_from_s_in(checkin_s_in_history[-1]))
+    $ bridge_line = hana_bridge(level_from_s_in(checkin_s_in_history[-1]), Bg, H)
     e "[bridge_line!t]"
     e "How has your day been so far?"
     menu:
@@ -1360,7 +1440,7 @@ label start:
     call empathy_step("How has your day been so far?", ans, s_in, "checkin_q2", speak=False) from _checkin_q2
 
     show hana listening at hana_center_listen
-    $ bridge_line = hana_bridge(level_from_s_in(checkin_s_in_history[-1]))
+    $ bridge_line = hana_bridge(level_from_s_in(checkin_s_in_history[-1]), Bg, H)
     e "[bridge_line!t]"
     e "Did anything make you feel stressed or upset today?"
     menu:
@@ -1412,7 +1492,7 @@ label start:
     call empathy_step("Did anything make you feel stressed or upset today?", ans, s_in, "checkin_q3", speak=False) from _checkin_q3
 
     show hana encouraging at hana_pos
-    $ bridge_line = hana_bridge(level_from_s_in(checkin_s_in_history[-1]))
+    $ bridge_line = hana_bridge(level_from_s_in(checkin_s_in_history[-1]), Bg, H)
     e "[bridge_line!t]"
     e "Now, I would like to ask about something positive."
     e "Even on a difficult day, there can still be something good."
@@ -1540,12 +1620,34 @@ init python:
     }
     _hana_bridge_remaining = {}
 
-    def hana_bridge(prev_level):
+    h_demote_floor = 0.5   # habituation must be real before it damps a reply
+
+    def hana_bridge(prev_level, Bg=None, H=0.0):
+        """Pick a bridge line, with its intensity tier modulated by habituation.
+
+        HANA_BRIDGES is already tiered 0..3 by empathic intensity, so the
+        behaviour-generation tier Bg(t) maps onto it directly: a habituated
+        agent steps DOWN a tier (shorter, plainer acknowledgement), a fully
+        escalated one steps UP. This is where Ed_adaptive becomes audible.
+
+        Bg alone is not enough to justify stepping down. Early in a session Bg
+        is passive_monitoring simply because Ea/Ec have not built up yet, not
+        because Hana has habituated -- damping there would mean answering "I
+        feel very stressed" with a milder line than usual. So a step DOWN also
+        requires H to have actually accumulated past h_demote_floor. Stepping
+        UP needs no such guard: escalation should stay immediate.
+        """
         try:
             try:
                 level = int(prev_level)
             except Exception:
                 level = 1
+
+            if Bg == "passive_monitoring" and H > h_demote_floor:
+                level -= 1
+            elif Bg == "immediate_intervention":
+                level += 1
+            level = max(0, min(3, level))
 
             pool = HANA_BRIDGES.get(level, HANA_BRIDGES[1])
             if not pool:
@@ -1576,26 +1678,33 @@ init python:
         return 0
 
 # =======================================================
-# Reusable empathy step:
-#   1) Update Ea, Ec, Ad, Be from latest intensity signal s_in
-#   2) Select empathy mode
-#   3) Speak ONE inline empathy line of the matching type
-#   4) Log everything
+# Reusable empathy step. Every caller currently passes speak=False, so this
+# runs as a pure state-update + logging routine: the visible empathic line is
+# produced by the surrounding menu reply and the following hana_bridge() call,
+# whose intensity tier is modulated by Bg (see hana_bridge).
+#   1) Update Ea, Ec, Be, D from latest intensity signal s_in
+#   2) Run the display chain: E -> I -> Ed -> H -> Ed_adaptive -> Bg
+#   3) Select empathy mode from the rule table (+ emergency safety floor)
+#   4) Optionally speak (speak=True; unused today, kept for direct-speech use)
+#   5) Log everything, including the display-chain variables
 # =======================================================
 label empathy_step(question, ans, s_in, phase, speak=True):
 
     $ Ea = update_affective(Ea, s_in, stress_level)
     $ Ea_history.append(Ea)
-    $ Ea_history = Ea_history[-max(tau, 3):]
+    $ Ea_history = Ea_history[-tau:]
     $ Ec = update_cognitive(Ec, Ea_history)
-    $ Ad = update_adaptive(Ad, Ea_history)
     $ Be = update_belief(Be, s_in, Ec)
     $ D = desire(Be)
+    $ t_ep = update_compassion_turns(D)
 
     # Unified empathy state and intention thresholding.
-    $ Ep_preview = update_compassionate(Ea, Ec, D) if D == 1.0 else 0.0
+    $ Ep_preview = update_compassionate(Ea, Ec, D, t=t_ep) if D == 1.0 else 0.0
     $ E = integrate(Ea, Ec, Ep_preview)
     $ intention_level = intention_from_E(E)
+
+    # Display chain: I -> Ed -> H -> Ed_adaptive -> Bg
+    $ I, Ed, H, Ed_adaptive, Bg = empathy_display_step(E, H, Bg)
 
     #check user condition based on stress lvl
     $ user_condition = classify_user_condition(stress_score, stress_level)
@@ -1609,6 +1718,11 @@ label empathy_step(question, ans, s_in, phase, speak=True):
     #based on table husna bagi mana empathetic strategy nak guna
     $ rule = table_rule_for_condition(user_condition, urgent=urgent, repeated=repeated)
 
+    # SAFETY FLOOR: habituation may temper routine empathy, never an emergency.
+    # If the rule table says this is urgent/reactive support, Bg is forced back up.
+    if urgent or rule.get("tag") == "reactive_support" or stress_level == "Extremely severe":
+        $ Bg = "immediate_intervention"
+
     $ mode = rule.get("mode", "affective")
     $ last_empathy_mode = mode
     $ last_rule_tag = rule.get("tag", mode)
@@ -1619,17 +1733,43 @@ label empathy_step(question, ans, s_in, phase, speak=True):
     if mode not in modes_used_list:
         $ modes_used_list.append(mode)
     $ interaction_count += 1
-    $ Ep = update_compassionate(Ea, Ec, D) if mode.startswith("compassionate") else None
+    $ Ep = update_compassionate(Ea, Ec, D, t=t_ep) if mode.startswith("compassionate") else None
 
+    # Behaviour generation Bg(t) decides HOW MUCH is said, the rule decides WHAT.
     if speak:
-        if intention_level == "low":
+        if Bg == "passive_monitoring":
+            # Habituation (or low intention) says: stay present, don't add
+            # another full empathic line.
             call show_hana_empathy(mode, intention_level, stress_level, True) from _empathy_show_passive
-        else:
-            call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
+            $ habituation_suppressions += 1
+            $ line = renpy.random.choice(HANA_MINIMAL_ACKS)
+            e "[line!t]"
 
-        # generate dialogue line from rule dialogue pool
-        $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
-        e "[line!t]"
+        elif Bg == "mild_support":
+            call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
+            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
+            e "[line!t]"
+            $ follow = renpy.random.choice(HANA_MILD_FOLLOWUPS)
+            e "[follow!t]"
+
+        elif Bg == "supportive_response":
+            call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
+            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
+            e "[line!t]"
+
+        elif Bg == "strong_support":
+            call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
+            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
+            e "[line!t]"
+            $ follow = renpy.random.choice(HANA_STRONG_FOLLOWUPS)
+            e "[follow!t]"
+
+        else:  # immediate_intervention and any unknown high tier
+            call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
+            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
+            e "[line!t]"
+            $ line2 = renpy.random.choice(HANA_INTERVENTION_FOLLOWUPS)
+            e "[line2!t]"
 
     # Update integrated empathy state and last found E
     $ E = integrate(Ea, Ec, Ep)
@@ -1637,7 +1777,8 @@ label empathy_step(question, ans, s_in, phase, speak=True):
 
     # Log with rule tag
     $ log_interaction(session_filename, session_id, question, ans,
-                      None, None, Ea, Ec, Ad, Be, D, Ep, phase + "_" + rule.get("tag", mode))
+                      None, None, Ea, Ec, Be, D, Ep, phase + "_" + rule.get("tag", mode),
+                      I=I, Ed=Ed, H=H, Ed_adaptive=Ed_adaptive, Bg=Bg)
 
     return
 
@@ -1728,7 +1869,7 @@ label stress_input:
         if i == 0:
             e "[fillers_before[0]!t]"
         else:
-            $ bridge_line = hana_bridge(stress_responses[i-1])
+            $ bridge_line = hana_bridge(stress_responses[i-1], Bg, H)
             e "[bridge_line!t]"
         e "[q!t]"
 
@@ -1823,19 +1964,24 @@ label stress_input:
         show hana concerned high at hana_pos
 
     $ log_interaction(session_filename, session_id, "Stress score summary", str(raw_score),
-                stress_score, stress_level_desc, Ea, Ec, Ad, Be, None, None, "stress_summary")
+                stress_score, stress_level_desc, Ea, Ec, Be, None, None, "stress_summary")
 
     # critical jugak nak decide reactive ke deliberative 
     # so nnti ada 2 flow which is reactive (straight to calming - Extremely severe) and deliberative (test affective/cognitive first - Moderate/Severe) and untuk Mild/Normal just straight to closure after screening
     $ D = desire(Be)
-    $ Ep_now = update_compassionate(Ea, Ec, D) if D == 1.0 else 0.0
+    $ t_ep = update_compassion_turns(D)
+    $ Ep_now = update_compassionate(Ea, Ec, D, t=t_ep) if D == 1.0 else 0.0
     $ E = integrate(Ea, Ec, Ep_now)
     $ intention_level = intention_from_E(E)
+    $ I, Ed, H, Ed_adaptive, Bg = empathy_display_step(E, H, Bg)
     $ last_intention_level = intention_level
     $ user_condition = classify_user_condition(stress_score, stress_level)
     $ urgent = (intention_level == "high" and stress_level == "Extremely severe")
     $ repeated = repeated_prolonged_distress_detected(user_condition, last_calm_rating, support_need_announced)
     $ rule = table_rule_for_condition(user_condition, urgent=urgent, repeated=repeated)
+    # SAFETY FLOOR: never let habituation damp an emergency (see empathy_step).
+    if urgent or rule.get("tag") == "reactive_support" or stress_level == "Extremely severe":
+        $ Bg = "immediate_intervention"
     $ last_empathy_mode = rule.get("mode", "affective")
     $ last_rule_tag = rule.get("tag", last_empathy_mode)
     $ current_empathy_mode = last_empathy_mode
@@ -1847,7 +1993,7 @@ label stress_input:
         $ support_need_announced = True
 
     # reactive path 
-    if stress_level == "Extremely severe" or (stress_level == "Severe" and (intention_level == "high" or Ad >= 0.7)):
+    if stress_level == "Extremely severe" or (stress_level == "Severe" and intention_level == "high"):
         show hana concerned high at hana_pos
         e "This sounds very difficult for you. If you feel very stressed, please call Befrienders at 03-7627 2929 or talk to someone you trust."
         show hana encouraging at hana_pos
@@ -1888,7 +2034,7 @@ label session_end_loop:
                     $ log_interaction(
                         session_filename, session_id,
                         "Session menu", "continue_coping",
-                        stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None,
+                        stress_score, stress_level_desc, Ea, Ec, Be, D, None,
                         "session_loop"
                     )
                     call calming_loop from _continue_calming_loop
@@ -1899,7 +2045,7 @@ label session_end_loop:
                     $ log_interaction(
                         session_filename, session_id,
                         "Session menu", "end_after_feedback",
-                        stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None,
+                        stress_score, stress_level_desc, Ea, Ec, Be, D, None,
                         "session_loop"
                     )
                     $ continue_session = False
@@ -1925,7 +2071,7 @@ label session_end_loop:
                     $ log_interaction(
                         session_filename, session_id,
                         "Session menu", "continue_to_guidance",
-                        stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None,
+                        stress_score, stress_level_desc, Ea, Ec, Be, D, None,
                         "session_loop"
                     )
                     call calming_loop from _session_end_calming_loop
@@ -1939,7 +2085,7 @@ label session_end_loop:
                     $ log_interaction(
                         session_filename, session_id,
                         "Session menu", "exit",
-                        stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None,
+                        stress_score, stress_level_desc, Ea, Ec, Be, D, None,
                         "session_loop"
                     )
                     call post_response(last_empathy_mode, "Was talking with me today helpful?") from _decline_post_response
@@ -1962,7 +2108,7 @@ label session_end_loop:
                     $ log_interaction(
                         session_filename, session_id,
                         "Session menu", "continue_to_guidance",
-                        stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None,
+                        stress_score, stress_level_desc, Ea, Ec, Be, D, None,
                         "session_loop"
                     )
                     call calming_loop from _session_end_calming_loop_ms
@@ -1976,7 +2122,7 @@ label session_end_loop:
                     $ log_interaction(
                         session_filename, session_id,
                         "Session menu", "exit",
-                        stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None,
+                        stress_score, stress_level_desc, Ea, Ec, Be, D, None,
                         "session_loop"
                     )
                     call post_response(last_empathy_mode) from _decline_post_response_ms
@@ -2037,7 +2183,7 @@ label affective_input:
 
     $ hana_pos = pick_random_scene_pos()
     show hana listening at hana_center_listen
-    $ bridge_line = hana_bridge(affective_responses[0])
+    $ bridge_line = hana_bridge(affective_responses[0], Bg, H)
     e "[bridge_line!t]"
     $ q = "Which part of your daily routine has been the most stressful lately?"
     e "[q!t]"
@@ -2077,7 +2223,7 @@ label affective_input:
 
     $ hana_pos = pick_random_scene_pos()
     show hana listening at hana_center_listen
-    $ bridge_line = hana_bridge(affective_responses[1])
+    $ bridge_line = hana_bridge(affective_responses[1], Bg, H)
     e "[bridge_line!t]"
     $ q = "Has anything been making things more difficult for you lately?"
     e "[q!t]"
@@ -2124,12 +2270,12 @@ label affective_input:
 
     $ Ea = update_affective(Ea, S_affective, stress_level)
     $ Ea_history.append(Ea)
-    $ Ea_history = Ea_history[-max(tau, 3):]
+    $ Ea_history = Ea_history[-tau:]
     $ Ec = update_cognitive(Ec, Ea_history)
-    $ Ad = update_adaptive(Ad, Ea_history)
 
     $ log_interaction(session_filename, session_id, "Affective empathy update", str(S_affective),
-                    stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None, "affective_update")
+                    stress_score, stress_level_desc, Ea, Ec, Be, D, None, "affective_update",
+                    I=I, Ed=Ed, H=H, Ed_adaptive=Ed_adaptive, Bg=Bg)
 
     $ high_aff = sum(1 for r in affective_responses if r >= 2)
     if high_aff >= 2:
@@ -2148,15 +2294,15 @@ label affective_input:
     else:
         e "It sounds like this has been affecting you for quite some time."
 
-    # ADAPTIVE EMPATHY DISPLAY
-    if Ad >= theta_ad:
+    # PACING RESPONSE — gated on the display chain (was the removed Ad unit)
+    if Ed_adaptive > theta_c:
         show hana concerned low at hana_pos
         e "I can see that some of these experiences have been affecting you."
         show hana encouraging at hana_pos
         e "There is no need to rush. We can take it one step at a time."
         $ log_interaction(session_filename, session_id,
                           "Empathy activation", "adaptive_start",
-                          stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None, "adaptive")
+                          stress_score, stress_level_desc, Ea, Ec, Be, D, None, "adaptive")
 
     if Ea >= 0.6 or Ec >= theta_ec:
         show hana thinking at hana_pos
@@ -2165,7 +2311,7 @@ label affective_input:
         $ log_interaction(
             session_filename, session_id,
             "Empathy activation", "cognitive_start",
-            stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None, "cognitive"
+            stress_score, stress_level_desc, Ea, Ec, Be, D, None, "cognitive"
         )
 
         show hana listening at hana_center_listen
@@ -2182,7 +2328,7 @@ label affective_input:
                 $ heavy_type = "other"
 
         $ log_interaction(session_filename, session_id, "Heavy type selection", heavy_type,
-                stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None, "cognitive")
+                stress_score, stress_level_desc, Ea, Ec, Be, D, None, "cognitive")
 
         if heavy_type == "balance":
             show hana concerned low at hana_pos
@@ -2202,6 +2348,13 @@ label affective_input:
 
         $ Be = update_belief(Be, S_affective, Ec)
         $ D = desire(Be)
+        $ t_ep = update_compassion_turns(D)
+
+        # Keep the display chain in step with the deliberative branch too, so the
+        # trace stays continuous and habituation keeps accumulating here.
+        $ Ep_stage = update_compassionate(Ea, Ec, D, t=t_ep) if D == 1.0 else 0.0
+        $ E = integrate(Ea, Ec, Ep_stage)
+        $ I, Ed, H, Ed_adaptive, Bg = empathy_display_step(E, H, Bg)
 
         # 4 level intention kena decide
         if Be >= theta_be and D == 1.0:
@@ -2211,7 +2364,7 @@ label affective_input:
                 $ intention_type = "compassionate_low"
         elif Ec >= 0.6:
             $ intention_type = "cognitive_reflection"
-        elif Ad >= 0.25:
+        elif Ed_adaptive > theta_c:
             $ intention_type = "adaptive_pacing"
         else:
             $ intention_type = None
@@ -2219,7 +2372,7 @@ label affective_input:
         if compassion_cooldown_steps > 0 and intention_type in ["compassionate_high", "compassionate_low"]:
             if Ec >= 0.6:
                 $ intention_type = "cognitive_reflection"
-            elif Ad >= 0.25:
+            elif Ed_adaptive > theta_c:
                 $ intention_type = "adaptive_pacing"
             else:
                 $ intention_type = None
@@ -2250,12 +2403,12 @@ label affective_input:
                 e "Thank you for sharing that with me."
                 e "Let's take it one step at a time."
 
-            $ Ep = update_compassionate(Ea, Ec, D)
+            $ Ep = update_compassionate(Ea, Ec, D, t=t_ep)
 
             $ log_interaction(
                 session_filename, session_id,
                 "Empathy activation", intention_type,
-                stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, Ep, intention_type
+                stress_score, stress_level_desc, Ea, Ec, Be, D, Ep, intention_type
             )
             call calming_loop from _comp_calming_loop
             $ calming_done = True
@@ -2267,7 +2420,7 @@ label affective_input:
             $ log_interaction(
                 session_filename, session_id,
                 "Empathy activation", intention_type,
-                stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None, "cognitive"
+                stress_score, stress_level_desc, Ea, Ec, Be, D, None, "cognitive"
             )
             call calming_loop from _cog_calming_loop
             $ calming_done = True
@@ -2279,7 +2432,7 @@ label affective_input:
             $ log_interaction(
                 session_filename, session_id,
                 "Empathy activation", intention_type,
-                stress_score, stress_level_desc, Ea, Ec, Ad, Be, D, None, "adaptive"
+                stress_score, stress_level_desc, Ea, Ec, Be, D, None, "adaptive"
             )
             call calming_loop from _adapt_calming_loop
             $ calming_done = True
@@ -2324,7 +2477,7 @@ label post_response(strategy="general", feedback_prompt="Did talking with me tod
     $ log_interaction(
         session_filename, session_id,
         "Post-response feedback", help_ans,
-        post_rating, stress_level, Ea, Ec, Ad, Be, D, None,
+        post_rating, stress_level, Ea, Ec, Be, D, None,
         "post_response_" + strategy
     )
 
@@ -2428,13 +2581,13 @@ label calming_loop:
             $ Ea = max(0.0, Ea - 0.08)
             $ Ea = update_affective(Ea, s_in, stress_level)
             $ Ea_history.append(Ea)
-            $ Ea_history = Ea_history[-max(tau, 3):]
+            $ Ea_history = Ea_history[-tau:]
             $ Ec = update_cognitive(Ec, Ea_history)
-            $ Ad = update_adaptive(Ad, Ea_history)
             $ Be = update_belief(Be, s_in, Ec)
             $ D = desire(Be)
             $ E = integrate(Ea, Ec, 0.0)
             $ last_empathy_E = E
+            $ I, Ed, H, Ed_adaptive, Bg = empathy_display_step(E, H, Bg)
             python:
                 _rank = {"low": 0, "moderate": 1, "high": 2}
                 _now = intention_from_E(E)
@@ -2444,8 +2597,9 @@ label calming_loop:
             $ log_interaction(
                 session_filename, session_id,
                 "Calming loop rating after " + tech1 + "+" + tech2, ans,
-                calm_rating, stress_level, Ea, Ec, Ad, Be, D, None,
-                "calming_loop_iter" + str(loop_count + 1) + "_" + tech1 + "_" + tech2
+                calm_rating, stress_level, Ea, Ec, Be, D, None,
+                "calming_loop_iter" + str(loop_count + 1) + "_" + tech1 + "_" + tech2,
+                I=I, Ed=Ed, H=H, Ed_adaptive=Ed_adaptive, Bg=Bg
             )
 
         $ loop_count += 1
@@ -2454,7 +2608,7 @@ label calming_loop:
             $ log_interaction(
                 session_filename, session_id,
                 "Calming loop ended (user stopped)", ans,
-                None, stress_level, Ea, Ec, Ad, Be, D, None,
+                None, stress_level, Ea, Ec, Be, D, None,
                 "calming_loop_user_exit"
             )
             show hana encouraging at hana_pos
@@ -2498,7 +2652,7 @@ label calming_loop:
     $ log_interaction(
         session_filename, session_id,
         "Calming loop ended (max loops)", "rating=" + str(calm_rating),
-        calm_rating, stress_level, Ea, Ec, Ad, Be, D, None,
+        calm_rating, stress_level, Ea, Ec, Be, D, None,
         "calming_loop_max_reached"
     )
     if not feedback_given:

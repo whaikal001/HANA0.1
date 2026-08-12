@@ -1027,3 +1027,30 @@ translate malay strings:
     old "Thank you for taking time to check in today."
     new "Terima kasih kerana meluangkan masa untuk menyemak keadaan diri hari ini."
 
+
+# Habituation / behaviour-generation runtime strings (added 2026-07-31)
+translate malay strings:
+
+    old "I see."
+    new "Saya faham."
+
+    old "Okay, thank you."
+    new "Baiklah, terima kasih."
+
+    old "Mm, I understand."
+    new "Mm, saya faham."
+
+    old "Alright."
+    new "Baiklah."
+
+    old "Thank you for telling me."
+    new "Terima kasih kerana memberitahu saya."
+
+    old "We can slow right down here. I am not going anywhere."
+    new "Kita boleh perlahankan langkah di sini. Saya tidak akan ke mana-mana."
+
+    old "Let's stay with this for a moment together."
+    new "Mari kita luangkan seketika bersama-sama dengan perkara ini."
+
+    old "You do not have to hold all of this on your own."
+    new "Anda tidak perlu memikul semua ini seorang diri."

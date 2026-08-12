@@ -142,6 +142,33 @@ def init_db():
     db.close()
 
 
+# --------------------------------------------------------------------------- #
+# CORS — the itch.io web build runs the game from a different origin
+# (e.g. https://html.itch.zone), so the browser will only let it POST to the
+# /api/ endpoints if we answer the preflight and echo the allow headers. Auth is
+# by the X-Ingest-Token header (no cookies), so a wildcard origin is safe here.
+# Override with the HANA_CORS_ORIGIN env var to lock it to a specific origin.
+# --------------------------------------------------------------------------- #
+
+CORS_ORIGIN = os.environ.get("HANA_CORS_ORIGIN", "*")
+
+
+@app.before_request
+def _cors_preflight():
+    if request.method == "OPTIONS" and request.path.startswith("/api/"):
+        return ("", 204)
+
+
+@app.after_request
+def _cors_headers(resp):
+    if request.path.startswith("/api/"):
+        resp.headers["Access-Control-Allow-Origin"] = CORS_ORIGIN
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Ingest-Token"
+        resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        resp.headers["Access-Control-Max-Age"] = "86400"
+    return resp
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
