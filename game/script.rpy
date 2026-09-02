@@ -486,7 +486,6 @@ init python:
             name = (slot.get("name", "") or "").strip()
             if name and slot.get("visit_count", 0) <= 0:
                 pkey = profile_key_for(name)
-                # only drop the user memory if it also never completed a session
                 if pkey in profile_store and profile_store[pkey].get("visit_count", 0) <= 0:
                     del profile_store[pkey]
                 del slot_store[key]
@@ -727,24 +726,46 @@ init python:
         "I understand.",
         "Alright.",
         "Thank you for telling me.",
+        "That makes sense.",
+        "I hear you.",
+        "Thanks for sharing that.",
+        "I appreciate you telling me.",
+        "Okay, I’m listening.",
+        "I’m here with you.",
+        "Understood. Thank you.",
     ]
 
     HANA_INTERVENTION_FOLLOWUPS = [
         "We can slow right down here. I am not going anywhere.",
         "Let's stay with this for a moment together.",
         "You do not have to hold all of this on your own.",
+        "We can take this one breath at a time.",
+        "You are not alone in this, and we do not have to rush.",
+        "Let’s pause for a second and just be here together.",
+        "It is okay to take this gently. I will stay with you.",
+        "We can keep things simple and slow for now.",
     ]
 
     HANA_MILD_FOLLOWUPS = [
         "Thanks for sharing that with me. I'm here.",
         "I hear you — we can take this slowly.",
-        "That sounds difficult. Thank you for telling me."
+        "That sounds difficult. Thank you for telling me.",
+        "I’m glad you said that out loud.",
+        "That sounds heavy. We can take it step by step.",
+        "Thank you for trusting me with that.",
+        "I can hear how much this matters to you.",
+        "You do not have to explain everything at once.",
     ]
 
     HANA_STRONG_FOLLOWUPS = [
         "I can stay here and listen a little longer if that helps.",
         "We can try a short grounding exercise together if you'd like.",
-        "If this feels like too much, we can go more slowly together."
+        "If this feels like too much, we can go more slowly together.",
+        "Would it help if we slowed it down and focused on one thing at a time?",
+        "We can breathe together for a moment, if that feels easier.",
+        "You do not have to carry this alone right now.",
+        "I can sit with this with you for a bit longer.",
+        "Let’s take a moment to make this feel a little lighter.",
     ]
 
     #method call facial expression tak hardcoded every line 
@@ -830,7 +851,9 @@ init python:
                 "dialogue": [
                     "Hey, I'm right here. We're going to go slowly, okay?",
                     "I've got you. Let's just take this one small step.",
-                    "You don't have to figure this out alone right now."
+                    "You don't have to figure this out alone right now.",
+                    "We can slow everything down and focus on the next safe step.",
+                    "You matter right now, and I want to stay with you through this."
                 ],
             }
 
@@ -845,7 +868,9 @@ init python:
                 "dialogue": [
                     "Let's keep this gentle — no pressure, just steady.",
                     "We can go slow. There's no rush here.",
-                    "I'm still here with you, and we'll take this at whatever pace works."
+                    "I'm still here with you, and we'll take this at whatever pace works.",
+                    "You do not need to force anything. We can keep this very small.",
+                    "We can keep steady and simple until it feels a little lighter."
                 ],
             }
 
@@ -860,7 +885,9 @@ init python:
                 "dialogue": [
                     "I'm here. We can just take it easy.",
                     "No rush, no pressure — just whatever feels right.",
-                    "I'm here and I'm listening to you."
+                    "I'm here and I'm listening to you.",
+                    "We can just stay with this for a moment.",
+                    "That is okay. We can keep things simple."
                 ],
             }
 
@@ -875,7 +902,9 @@ init python:
                 "dialogue": [
                     "Yeah, that makes sense. It's okay to feel that way.",
                     "I hear you. We don't have to rush through it.",
-                    "That's real, and you don't need to push past it right now."
+                    "That's real, and you don't need to push past it right now.",
+                    "It makes sense to feel unsettled sometimes.",
+                    "We can keep this gentle and take it one step at a time."
                 ],
             }
 
@@ -890,7 +919,9 @@ init python:
                 "dialogue": [
                     "Okay, let's slow down and look at this together.",
                     "I'm paying attention. We'll work through it piece by piece.",
-                    "You're not doing this alone, we'll figure it out step by step."
+                    "You're not doing this alone, we'll figure it out step by step.",
+                    "Let's keep it simple and look at the next part only.",
+                    "We can sort through this carefully, one piece at a time."
                 ],
             }
 
@@ -905,7 +936,9 @@ init python:
                 "dialogue": [
                     "That sounds really hard, and I don't want to rush past it.",
                     "I'm with you in this, let's be careful about how we move forward.",
-                    "You deserve real support right now, not just words."
+                    "You deserve real support right now, not just words.",
+                    "We should take this seriously and move with care.",
+                    "I want to stay with you while we keep this manageable."
                 ],
             }
 
@@ -919,7 +952,9 @@ init python:
             "dialogue": [
                 "That sounds incredibly heavy. I'm not going anywhere.",
                 "I'm here, and we're going to take this very gently.",
-                "You don't have to carry this moment by yourself."
+                "You don't have to carry this moment by yourself.",
+                "We can stay together here and take only one safe step at a time.",
+                "You do not need to hold all of this alone right now."
             ],
         }
 
@@ -1015,6 +1050,12 @@ init python:
     def show_hana_with_fade(expression, at_position="hana_center"):
         renpy.show(f"hana {expression} at {at_position}")
         renpy.transition(hana_quick_change)
+
+        def pick_rule_dialogue(rule, fallback_pool=None):
+            pool = list(rule.get("dialogue", []) or [])
+            if not pool:
+                pool = list(fallback_pool or HANA_MINIMAL_ACKS)
+            return renpy.random.choice(pool)
 
     def reset_empathy_parameters():
         g = globals()
@@ -1199,6 +1240,36 @@ label hana_encouraging:
 label hana_good_job:
     show hana good job at hana_pos
     with Fade(0.3, 0.0, 0.3)
+    return
+
+label hana_support_normal:
+    show hana neutral at hana_pos
+    $ line = pick_rule_dialogue(rule, HANA_MINIMAL_ACKS)
+    e "[line!t]"
+    return
+
+label hana_support_mild:
+    show hana warm low at hana_pos
+    $ line = pick_rule_dialogue(rule, HANA_MILD_FOLLOWUPS)
+    e "[line!t]"
+    return
+
+label hana_support_moderate:
+    show hana thinking at hana_pos
+    $ line = pick_rule_dialogue(rule, HANA_STRONG_FOLLOWUPS)
+    e "[line!t]"
+    return
+
+label hana_support_severe:
+    show hana concerned low at hana_pos
+    $ line = pick_rule_dialogue(rule, HANA_STRONG_FOLLOWUPS)
+    e "[line!t]"
+    return
+
+label hana_support_urgent:
+    show hana concerned high at hana_pos
+    $ line = pick_rule_dialogue(rule, HANA_INTERVENTION_FOLLOWUPS)
+    e "[line!t]"
     return
 
 label start:
@@ -1574,7 +1645,11 @@ init python:
             "It is nice to hear that things have been going okay.",
             "That is nice to hear.",
             "I'm glad that has not been too hard for you.",
-            "It sounds like that has been easier for you."
+            "It sounds like that has been easier for you.",
+            "That sounds reassuring, and I am glad to hear it.",
+            "It sounds like you are doing a little better right now.",
+            "I like hearing that. It seems a little lighter for you.",
+            "That sounds like a good sign. I am glad for you."
         ],
         1: [
             "I see. Thank you for telling me.",
@@ -1587,7 +1662,11 @@ init python:
             "It sounds like that happens from time to time.",
             "That makes sense. I understand.",
             "I understand. I am here with you.",
-            "It sounds like that is still on your mind."
+            "It sounds like that is still on your mind.",
+            "That is a fair thing to feel, and I appreciate you saying it.",
+            "I can relate to that, and I am glad you told me.",
+            "It sounds like that has been on your mind for a while.",
+            "That makes sense to me. Thank you for being honest about it."
         ],
         2: [
             "It sounds like you have been dealing with a lot.",
@@ -1600,7 +1679,11 @@ init python:
             "I can see how that would be tiring.",
             "It sounds like that has been difficult.",
             "That sounds like it has been hard to stop thinking about.",
-            "I can imagine that has not been easy for you."
+            "I can imagine that has not been easy for you.",
+            "That sounds exhausting, even just to say out loud.",
+            "I can hear how much this has been weighing on you.",
+            "That sounds like a lot to carry around.",
+            "It sounds like this has been a real burden for you."
         ],
         3: [
             "It seems like you have been dealing with a lot lately.",
@@ -1613,7 +1696,11 @@ init python:
             "I can see how much this has affected you.",
             "It sounds like this has been with you for some time.",
             "That sounds very tiring, day after day.",
-            "I can only imagine how hard this has been for you."
+            "I can only imagine how hard this has been for you.",
+            "That sounds incredibly heavy, and I am sorry you have had to carry it.",
+            "It sounds like this has been draining you for a while.",
+            "I can hear how much effort it has taken just to keep going.",
+            "That sounds like more than anyone should have to handle alone."
         ],
     }
     _hana_bridge_remaining = {}
@@ -1733,39 +1820,31 @@ label empathy_step(question, ans, s_in, phase, speak=True):
     $ interaction_count += 1
     $ Ep = update_compassionate(Ea, Ec, D, t=t_ep) if mode.startswith("compassionate") else None
 
-    # Behaviour generation Bg(t) decides HOW MUCH is said, the rule decides WHAT.
     if speak:
         if Bg == "passive_monitoring":
-            # Habituation (or low intention) says: stay present, don't add
-            # another full empathic line.
             call show_hana_empathy(mode, intention_level, stress_level, True) from _empathy_show_passive
+            call hana_support_normal from _hana_support_normal
             $ habituation_suppressions += 1
-            $ line = renpy.random.choice(HANA_MINIMAL_ACKS)
-            e "[line!t]"
 
         elif Bg == "mild_support":
             call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
-            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
-            e "[line!t]"
+            call hana_support_mild from _hana_support_mild
             $ follow = renpy.random.choice(HANA_MILD_FOLLOWUPS)
             e "[follow!t]"
 
         elif Bg == "supportive_response":
             call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
-            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
-            e "[line!t]"
+            call hana_support_moderate from _hana_support_moderate
 
         elif Bg == "strong_support":
             call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
-            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
-            e "[line!t]"
+            call hana_support_severe from _hana_support_severe
             $ follow = renpy.random.choice(HANA_STRONG_FOLLOWUPS)
             e "[follow!t]"
 
-        else:  # immediate_intervention and any unknown high tier
+        else:  
             call show_hana_empathy(mode, intention_level, stress_level, False) from _empathy_show_active
-            $ line = renpy.random.choice(rule.get("dialogue", ["I'm here with you."]))
-            e "[line!t]"
+            call hana_support_urgent from _hana_support_urgent
             $ line2 = renpy.random.choice(HANA_INTERVENTION_FOLLOWUPS)
             e "[line2!t]"
 
